@@ -59,7 +59,7 @@ The `onFailure` field allows you to trigger an action when a healthcheck fails. 
 
 | Field | Description |
 |-------|-------------|
-| `command` | A command to execute on the host machine as a JSON array of strings. Runs after the healthcheck fails all retry attempts. |
+| `command` | A command to execute on the host machine as a JSON array of strings. Runs after the healthcheck fails all retry attempts, as the user running the healthchecker. When the healthchecker is started through `sudo`, that is the user that invoked `sudo`. See [Running with sudo](command-reference.md#running-with-sudo). |
 | `url` | A URL to send an HTTP POST request to with a JSON payload containing the healthcheck name and errors. |
 
 Example:

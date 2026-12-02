@@ -86,6 +86,12 @@ Use a specific network and app.json path:
 docker healthcheck check my-container --network custom-net --app-json /path/to/app.json
 ```
 
+### Running with sudo
+
+Listening checks need root to enter the container's network namespace. When any command is started as root through `sudo` by another user, the healthchecker runs the command as that user, including reading `--app-json`, running every other check, and running `onFailure` hooks. A separate root process only lists the sockets of the checked container's network namespace for listening checks.
+
+The user that invoked `sudo` must be able to read and write the Docker socket, for example by being in the socket's group. Otherwise the command fails with an error naming the socket. When run as root without `sudo`, or through `sudo` by root, everything runs as root.
+
 ## add
 
 Adds a healthcheck entry to an `app.json` file for the specified process type. By default, it adds an uptime check. Use `--listening-check` to add a listening check instead.
