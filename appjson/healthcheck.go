@@ -80,6 +80,43 @@ type HealthcheckContext struct {
 	IPAddress string
 	Network   string
 	Port      int
+
+	// Netstat lists the sockets in a container's network namespace. When nil,
+	// RunNetstat is called against the container's process id.
+	Netstat NetstatRunner
+}
+
+// NetstatResult holds the output of listing the sockets in a network namespace
+type NetstatResult struct {
+	Stdout   string `json:"stdout"`
+	Stderr   string `json:"stderr"`
+	ExitCode int    `json:"exit_code"`
+}
+
+// NetstatRunner lists the sockets in the network namespace of a container
+type NetstatRunner func(ctx context.Context, container container_types.InspectResponse) (NetstatResult, error)
+
+// RunNetstat lists the sockets in the network namespace of the given process id
+func RunNetstat(ctx context.Context, pid int) (NetstatResult, error) {
+	cmd := execute.ExecTask{
+		Command:     "nsenter",
+		Args:        []string{"-t", fmt.Sprint(pid), "-n", "netstat", "-plant"},
+		StreamStdio: false,
+	}
+	result, err := cmd.Execute(ctx)
+	if err != nil {
+		return NetstatResult{}, err
+	}
+
+	return NetstatResult{
+		Stdout:   result.Stdout,
+		Stderr:   result.Stderr,
+		ExitCode: result.ExitCode,
+	}, nil
+}
+
+func runLocalNetstat(ctx context.Context, container container_types.InspectResponse) (NetstatResult, error) {
+	return RunNetstat(ctx, container.State.Pid)
 }
 
 func (h Healthcheck) GetAttempts() int {
@@ -197,7 +234,7 @@ func (h Healthcheck) Execute(container container_types.InspectResponse, ctx Heal
 	}
 
 	if h.Listening {
-		return h.executeListenerCheck(container)
+		return h.executeListenerCheck(container, ctx)
 	}
 
 	return h.executeUptimeCheck(container)
@@ -493,10 +530,15 @@ func (h Healthcheck) executeUptimeCheck(container container_types.InspectRespons
 	return []byte(status), []error{}
 }
 
-func (h Healthcheck) executeListenerCheck(container container_types.InspectResponse) ([]byte, []error) {
+func (h Healthcheck) executeListenerCheck(container container_types.InspectResponse, hctx HealthcheckContext) ([]byte, []error) {
+	netstat := hctx.Netstat
+	if netstat == nil {
+		netstat = runLocalNetstat
+	}
+
 	err := retry.Do(
 		func() error {
-			return h.listeningCheck(container)
+			return h.listeningCheck(container, netstat)
 		},
 		retry.Attempts(uint(h.GetAttempts())),
 		retry.Delay(time.Duration(h.GetWait())*time.Second),
@@ -509,7 +551,7 @@ func (h Healthcheck) executeListenerCheck(container container_types.InspectRespo
 	return []byte{}, nil
 }
 
-func (h Healthcheck) listeningCheck(container container_types.InspectResponse) error {
+func (h Healthcheck) listeningCheck(container container_types.InspectResponse, netstat NetstatRunner) error {
 	if !container.State.Running {
 		return errors.New("container state is not running")
 	}
@@ -525,12 +567,7 @@ func (h Healthcheck) listeningCheck(container container_types.InspectResponse) e
 		defer cancel()
 	}
 
-	cmd := execute.ExecTask{
-		Command:     "nsenter",
-		Args:        []string{"-t", fmt.Sprint(container.State.Pid), "-n", "netstat", "-plant"},
-		StreamStdio: false,
-	}
-	result, err := cmd.Execute(ctx)
+	result, err := netstat(ctx, container)
 	if err != nil {
 		return err
 	}
