@@ -3,7 +3,6 @@ package commands
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 
 	"github.com/josegonzalez/cli-skeleton/command"
 	"github.com/posener/complete"
@@ -41,10 +40,18 @@ func (c *DockerCliPluginMetadataCommand) Help() string {
 	return command.CommandHelp(c)
 }
 
-func (c *DockerCliPluginMetadataCommand) Examples() map[string]string {
-	appName := os.Getenv("CLI_APP_NAME")
-	return map[string]string{
-		"Prints the metadata for the Docker CLI plugin": fmt.Sprintf("%s %s", appName, c.Name()),
+// Hidden keeps the command out of the command list, since only the Docker
+// CLI calls it
+func (c *DockerCliPluginMetadataCommand) Hidden() bool {
+	return true
+}
+
+func (c *DockerCliPluginMetadataCommand) Examples() []command.Example {
+	return []command.Example{
+		{
+			Description: "Prints the metadata for the Docker CLI plugin",
+			Command:     fmt.Sprintf("%s %s", c.AppName(), c.Name()),
+		},
 	}
 }
 
@@ -54,10 +61,6 @@ func (c *DockerCliPluginMetadataCommand) Arguments() []command.Argument {
 
 func (c *DockerCliPluginMetadataCommand) AutocompleteArgs() complete.Predictor {
 	return complete.PredictNothing
-}
-
-func (c *DockerCliPluginMetadataCommand) ParsedArguments(args []string) (map[string]command.Argument, error) {
-	return command.ParseArguments(args, c.Arguments())
 }
 
 func (c *DockerCliPluginMetadataCommand) FlagSet() *flag.FlagSet {
@@ -73,14 +76,12 @@ func (c *DockerCliPluginMetadataCommand) AutocompleteFlags() complete.Flags {
 }
 
 func (c *DockerCliPluginMetadataCommand) Run(args []string) int {
-	flags := c.FlagSet()
-	flags.Usage = func() { c.Ui.Output(c.Help()) }
-	if err := flags.Parse(args); err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
+	return command.Execute(c, args, func(arguments map[string]command.Argument) error {
+		return c.run()
+	})
+}
 
+func (c *DockerCliPluginMetadataCommand) run() error {
 	metadata := PluginMetadata{
 		SchemaVersion:    "0.1.0",
 		Vendor:           "Jose Diaz-Gonzalez",
@@ -90,11 +91,10 @@ func (c *DockerCliPluginMetadataCommand) Run(args []string) int {
 
 	jsonData, err := json.MarshalIndent(metadata, "", "  ")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error marshaling metadata: %v\n", err)
-		os.Exit(1)
+		return fmt.Errorf("Error marshaling metadata: %v", err)
 	}
 
 	fmt.Println(string(jsonData))
 
-	return 0
+	return nil
 }

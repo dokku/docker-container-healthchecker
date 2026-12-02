@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -43,10 +44,12 @@ func (c *CheckCommand) Help() string {
 	return command.CommandHelp(c)
 }
 
-func (c *CheckCommand) Examples() map[string]string {
-	appName := os.Getenv("CLI_APP_NAME")
-	return map[string]string{
-		"Check the web process": fmt.Sprintf("%s %s dokku.web.1", appName, c.Name()),
+func (c *CheckCommand) Examples() []command.Example {
+	return []command.Example{
+		{
+			Description: "Check the web process",
+			Command:     fmt.Sprintf("%s %s dokku.web.1", c.AppName(), c.Name()),
+		},
 	}
 }
 
@@ -63,10 +66,6 @@ func (c *CheckCommand) Arguments() []command.Argument {
 
 func (c *CheckCommand) AutocompleteArgs() complete.Predictor {
 	return complete.PredictNothing
-}
-
-func (c *CheckCommand) ParsedArguments(args []string) (map[string]command.Argument, error) {
-	return command.ParseArguments(args, c.Arguments())
 }
 
 func (c *CheckCommand) FlagSet() *flag.FlagSet {
@@ -97,37 +96,25 @@ func (c *CheckCommand) AutocompleteFlags() complete.Flags {
 }
 
 func (c *CheckCommand) Run(args []string) int {
-	flags := c.FlagSet()
-	flags.Usage = func() { c.Ui.Output(c.Help()) }
-	if err := flags.Parse(args); err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
+	return command.Execute(c, args, func(arguments map[string]command.Argument) error {
+		return c.run(arguments)
+	})
+}
 
-	arguments, err := c.ParsedArguments(flags.Args())
-	if err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
-
+func (c *CheckCommand) run(arguments map[string]command.Argument) error {
 	logger, ok := c.Ui.(*command.ZerologUi)
 	if !ok {
-		c.Ui.Error("Unable to fetch logger from cli")
-		return 1
+		return errors.New("Unable to fetch logger from cli")
 	}
 
 	b, err := os.ReadFile(c.appJSONFile)
 	if err != nil {
-		logger.Error(err.Error())
-		return 1
+		return err
 	}
 
 	var appJSON appjson.AppJSON
 	if err := json.Unmarshal(b, &appJSON); err != nil {
-		logger.Error(err.Error())
-		return 1
+		return err
 	}
 
 	containerIDorName := arguments["container-id"].StringValue()
@@ -136,20 +123,17 @@ func (c *CheckCommand) Run(args []string) int {
 		client.WithAPIVersionNegotiation(),
 	)
 	if err != nil {
-		logger.Error(err.Error())
-		return 1
+		return err
 	}
 
 	inspect, err := cli.ContainerInspect(context.Background(), containerIDorName, client.ContainerInspectOptions{})
 	if err != nil {
-		logger.Error(err.Error())
-		return 1
+		return err
 	}
 	container := inspect.Container
 
 	if !container.State.Running {
-		logger.Error(fmt.Sprintf("Container state: %s", container.State.Status))
-		return 1
+		return fmt.Errorf("Container state: %s", container.State.Status)
 	}
 
 	var healthchecks []appjson.Healthcheck
@@ -215,7 +199,13 @@ func (c *CheckCommand) Run(args []string) int {
 		}
 	}
 
-	return errorCount
+	if errorCount > 0 {
+		// each failure was already logged, so exit with the failure count
+		// without printing anything else
+		return &command.ExitStatus{Code: errorCount}
+	}
+
+	return nil
 }
 
 type HealthcheckResponse struct {

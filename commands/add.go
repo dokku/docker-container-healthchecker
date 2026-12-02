@@ -38,12 +38,20 @@ func (c *AddCommand) Help() string {
 	return command.CommandHelp(c)
 }
 
-func (c *AddCommand) Examples() map[string]string {
-	appName := os.Getenv("CLI_APP_NAME")
-	return map[string]string{
-		"Add the default uptime healthcheck to the web process type":                                  fmt.Sprintf("%s %s web", appName, c.Name()),
-		"Add the default listening healthcheck to the web process type":                               fmt.Sprintf("%s %s web --listening-check", appName, c.Name()),
-		"Add the default uptime healthcheck to the web process type if there are no web healthchecks": fmt.Sprintf("%s %s web --if-empty", appName, c.Name()),
+func (c *AddCommand) Examples() []command.Example {
+	return []command.Example{
+		{
+			Description: "Add the default uptime healthcheck to the web process type",
+			Command:     fmt.Sprintf("%s %s web", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Add the default listening healthcheck to the web process type",
+			Command:     fmt.Sprintf("%s %s web --listening-check", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Add the default uptime healthcheck to the web process type if there are no web healthchecks",
+			Command:     fmt.Sprintf("%s %s web --if-empty", c.AppName(), c.Name()),
+		},
 	}
 }
 
@@ -60,10 +68,6 @@ func (c *AddCommand) Arguments() []command.Argument {
 
 func (c *AddCommand) AutocompleteArgs() complete.Predictor {
 	return complete.PredictNothing
-}
-
-func (c *AddCommand) ParsedArguments(args []string) (map[string]command.Argument, error) {
-	return command.ParseArguments(args, c.Arguments())
 }
 
 func (c *AddCommand) FlagSet() *flag.FlagSet {
@@ -99,21 +103,12 @@ func (c *AddCommand) AutocompleteFlags() complete.Flags {
 }
 
 func (c *AddCommand) Run(args []string) int {
-	flags := c.FlagSet()
-	flags.Usage = func() { c.Ui.Output(c.Help()) }
-	if err := flags.Parse(args); err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
+	return command.Execute(c, args, func(arguments map[string]command.Argument) error {
+		return c.run(arguments)
+	})
+}
 
-	arguments, err := c.ParsedArguments(flags.Args())
-	if err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
-
+func (c *AddCommand) run(arguments map[string]command.Argument) error {
 	contents := []byte("{}")
 	if c.appJSONFile != "" {
 		if _, err := os.Stat(c.appJSONFile); err == nil {
@@ -127,8 +122,7 @@ func (c *AddCommand) Run(args []string) int {
 
 	parsed, err := gabs.ParseJSON(contents)
 	if err != nil {
-		c.Ui.Error(err.Error())
-		return 1
+		return err
 	}
 
 	processType := arguments["process-type"].StringValue()
@@ -168,7 +162,7 @@ func (c *AddCommand) Run(args []string) int {
 	return c.writeAppJSON(parsed)
 }
 
-func (c *AddCommand) writeAppJSON(container *gabs.Container) int {
+func (c *AddCommand) writeAppJSON(container *gabs.Container) error {
 	var b []byte
 	if c.prettyPrint {
 		b = container.BytesIndent("", "  ")
@@ -177,14 +171,9 @@ func (c *AddCommand) writeAppJSON(container *gabs.Container) int {
 	}
 
 	if c.inPlace {
-		if err := os.WriteFile(c.appJSONFile, b, 0644); err != nil {
-			c.Ui.Error(err.Error())
-			return 1
-		}
-
-		return 0
+		return os.WriteFile(c.appJSONFile, b, 0644)
 	}
 
 	fmt.Println(string(b))
-	return 0
+	return nil
 }

@@ -28,10 +28,12 @@ func (c *ExistsCommand) Help() string {
 	return command.CommandHelp(c)
 }
 
-func (c *ExistsCommand) Examples() map[string]string {
-	appName := os.Getenv("CLI_APP_NAME")
-	return map[string]string{
-		"Check if there are any web healthchecks": fmt.Sprintf("%s %s web", appName, c.Name()),
+func (c *ExistsCommand) Examples() []command.Example {
+	return []command.Example{
+		{
+			Description: "Check if there are any web healthchecks",
+			Command:     fmt.Sprintf("%s %s web", c.AppName(), c.Name()),
+		},
 	}
 }
 
@@ -50,10 +52,6 @@ func (c *ExistsCommand) AutocompleteArgs() complete.Predictor {
 	return complete.PredictNothing
 }
 
-func (c *ExistsCommand) ParsedArguments(args []string) (map[string]command.Argument, error) {
-	return command.ParseArguments(args, c.Arguments())
-}
-
 func (c *ExistsCommand) FlagSet() *flag.FlagSet {
 	f := c.Meta.FlagSet(c.Name(), command.FlagSetClient)
 	f.StringVar(&c.appJSONFile, "app-json", "app.json", "full path to app.json file")
@@ -70,36 +68,25 @@ func (c *ExistsCommand) AutocompleteFlags() complete.Flags {
 }
 
 func (c *ExistsCommand) Run(args []string) int {
-	flags := c.FlagSet()
-	flags.Usage = func() { c.Ui.Output(c.Help()) }
-	if err := flags.Parse(args); err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
+	return command.Execute(c, args, func(arguments map[string]command.Argument) error {
+		return c.run(arguments)
+	})
+}
 
-	arguments, err := c.ParsedArguments(flags.Args())
-	if err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
-
+func (c *ExistsCommand) run(arguments map[string]command.Argument) error {
 	contents := []byte("{}")
 	if c.appJSONFile != "" {
 		if _, err := os.Stat(c.appJSONFile); err == nil {
 			contents, err = os.ReadFile(c.appJSONFile)
 			if err != nil {
-				c.Ui.Error(err.Error())
-				return 1
+				return err
 			}
 		}
 	}
 
 	parsed, err := gabs.ParseJSON(contents)
 	if err != nil {
-		c.Ui.Error(err.Error())
-		return 1
+		return err
 	}
 
 	processType := arguments["process-type"].StringValue()
@@ -107,9 +94,8 @@ func (c *ExistsCommand) Run(args []string) int {
 	exists := parsed.ExistsP(path)
 	length := len(parsed.Path(path).Children())
 	if exists && length > 0 {
-		return 0
+		return nil
 	}
 
-	c.Ui.Error(fmt.Sprintf("No healthchecks found in app.json for %s process type", processType))
-	return 1
+	return fmt.Errorf("No healthchecks found in app.json for %s process type", processType)
 }

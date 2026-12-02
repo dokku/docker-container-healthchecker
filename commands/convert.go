@@ -31,10 +31,12 @@ func (c *ConvertCommand) Help() string {
 	return command.CommandHelp(c)
 }
 
-func (c *ConvertCommand) Examples() map[string]string {
-	appName := os.Getenv("CLI_APP_NAME")
-	return map[string]string{
-		"Convert a file": fmt.Sprintf("%s %s CHECKS", appName, c.Name()),
+func (c *ConvertCommand) Examples() []command.Example {
+	return []command.Example{
+		{
+			Description: "Convert a file",
+			Command:     fmt.Sprintf("%s %s CHECKS", c.AppName(), c.Name()),
+		},
 	}
 }
 
@@ -51,10 +53,6 @@ func (c *ConvertCommand) Arguments() []command.Argument {
 
 func (c *ConvertCommand) AutocompleteArgs() complete.Predictor {
 	return complete.PredictNothing
-}
-
-func (c *ConvertCommand) ParsedArguments(args []string) (map[string]command.Argument, error) {
-	return command.ParseArguments(args, c.Arguments())
 }
 
 func (c *ConvertCommand) FlagSet() *flag.FlagSet {
@@ -77,51 +75,37 @@ func (c *ConvertCommand) AutocompleteFlags() complete.Flags {
 }
 
 func (c *ConvertCommand) Run(args []string) int {
-	flags := c.FlagSet()
-	flags.Usage = func() { c.Ui.Output(c.Help()) }
-	if err := flags.Parse(args); err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
+	return command.Execute(c, args, func(arguments map[string]command.Argument) error {
+		return c.run(arguments)
+	})
+}
 
-	arguments, err := c.ParsedArguments(flags.Args())
-	if err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
-
+func (c *ConvertCommand) run(arguments map[string]command.Argument) error {
 	data, err := os.ReadFile(arguments["check-file"].StringValue())
 	if err != nil {
-		c.Ui.Error(err.Error())
-		return 1
+		return err
 	}
 
 	checkFile := convert.New(convert.WithData(data))
 	if err := checkFile.Parse(); err != nil {
-		c.Ui.Error(err.Error())
-		return 1
+		return err
 	}
 
 	contents := []byte("{}")
 	if c.appJSONFile != "" {
 		if _, err := os.Stat(c.appJSONFile); err != nil {
-			c.Ui.Error(err.Error())
-			return 1
+			return err
 		}
 
 		contents, err = os.ReadFile(c.appJSONFile)
 		if err != nil {
-			c.Ui.Error(err.Error())
-			return 1
+			return err
 		}
 	}
 
 	parsed, err := gabs.ParseJSON(contents)
 	if err != nil {
-		c.Ui.Error(err.Error())
-		return 1
+		return err
 	}
 
 	parsed.SetP(checkFile.ToHealthchecks(), "healthchecks.web")
@@ -134,15 +118,10 @@ func (c *ConvertCommand) Run(args []string) int {
 	}
 
 	if c.inPlace {
-		if err := os.WriteFile(c.appJSONFile, b, 0644); err != nil {
-			c.Ui.Error(err.Error())
-			return 1
-		}
-
-		return 0
+		return os.WriteFile(c.appJSONFile, b, 0644)
 	}
 
 	fmt.Println(string(b))
 
-	return 0
+	return nil
 }
