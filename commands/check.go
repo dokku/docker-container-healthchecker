@@ -17,6 +17,7 @@ import (
 	flag "github.com/spf13/pflag"
 
 	"docker-container-healthchecker/appjson"
+	"docker-container-healthchecker/privsep"
 )
 
 type CheckCommand struct {
@@ -29,6 +30,7 @@ type CheckCommand struct {
 	networkName string
 	port        int
 	processType string
+	netstat     appjson.NetstatRunner
 }
 
 func (c *CheckCommand) Name() string {
@@ -116,6 +118,10 @@ func (c *CheckCommand) Run(args []string) int {
 	if !ok {
 		c.Ui.Error("Unable to fetch logger from cli")
 		return 1
+	}
+
+	if helper, ok := privsep.ClientFromEnv(); ok {
+		c.netstat = helper.Netstat
 	}
 
 	b, err := os.ReadFile(c.appJSONFile)
@@ -255,6 +261,7 @@ func (c *CheckCommand) processHealthcheck(healthcheck appjson.Healthcheck, conta
 		IPAddress: c.ipAddress,
 		Network:   c.networkName,
 		Port:      c.port,
+		Netstat:   c.netstat,
 	}
 
 	b, errs := healthcheck.Execute(container, ctx)

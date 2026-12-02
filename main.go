@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"docker-container-healthchecker/commands"
+	"docker-container-healthchecker/privsep"
 
 	"github.com/josegonzalez/cli-skeleton/command"
 	"github.com/mitchellh/cli"
@@ -18,6 +19,16 @@ var AppName = "docker-container-healthchecker"
 var Version string
 
 func main() {
+	invokingUser, err := privsep.InvokingUser(os.Geteuid(), os.Getenv, privsep.LookupUser)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error executing CLI: %s\n", err.Error())
+		os.Exit(1)
+	}
+
+	if invokingUser != nil && privsep.Supported() {
+		os.Exit(privsep.Supervise(os.Args[1:], invokingUser))
+	}
+
 	os.Exit(Run(os.Args[1:]))
 }
 

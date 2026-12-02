@@ -24,7 +24,7 @@ Use an uptime check when you want a basic smoke test or when the container has n
 
 ### listening
 
-Checks whether a process inside the container is listening on all network interfaces (`0.0.0.0` or `::`) for the specified port. This uses `nsenter` and `netstat` to inspect the container's network namespace from the host.
+Checks whether a process inside the container is listening on all network interfaces (`0.0.0.0` or `::`) for the specified port. This uses `nsenter` and `netstat` to inspect the container's network namespace from the host, which requires root. See [Running with sudo](command-reference.md#running-with-sudo).
 
 Use a listening check when you need to confirm the application has bound to a port and is ready for external connections -- for example, before a reverse proxy starts sending traffic.
 
