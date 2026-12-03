@@ -146,35 +146,25 @@ jobs:
           amd64_sha = os.environ["AMD64_SHA"]
           arm64_sha = os.environ["ARM64_SHA"]
 
-          # Update the top-level `version "..."` line.
-          content, n = re.subn(
-              r'(^\s*version ")[^"]+(")',
-              lambda m: f'{m.group(1)}{version}{m.group(2)}',
-              content,
-              count=1,
-              flags=re.MULTILINE,
-          )
-          if n != 1:
-              raise SystemExit("failed to update version line")
-
-          # Anchor each sha256 rewrite to the preceding arch-specific URL line.
-          def replace_sha(text, arch, new_sha):
+          # Rewrite the tag in each arch-specific URL along with its sha256.
+          def update_release(text, arch, new_sha):
               pattern = re.compile(
-                  r'(url "[^"]*darwin-' + re.escape(arch) + r'"\s*\n\s*sha256 ")'
+                  r'(url "[^"]*/releases/download/)[^/"]+'
+                  r'(/[^"]*darwin-' + re.escape(arch) + r'"\s*\n\s*sha256 ")'
                   r'[0-9a-fA-F]+(")',
                   re.MULTILINE,
               )
               new_text, n = pattern.subn(
-                  lambda m: f'{m.group(1)}{new_sha}{m.group(2)}',
+                  lambda m: f'{m.group(1)}{version}{m.group(2)}{new_sha}{m.group(3)}',
                   text,
                   count=1,
               )
               if n != 1:
-                  raise SystemExit(f"failed to update sha256 for {arch}")
+                  raise SystemExit(f"failed to update url and sha256 for {arch}")
               return new_text
 
-          content = replace_sha(content, "amd64", amd64_sha)
-          content = replace_sha(content, "arm64", arm64_sha)
+          content = update_release(content, "amd64", amd64_sha)
+          content = update_release(content, "arm64", arm64_sha)
 
           with open(path, "w") as f:
               f.write(content)
