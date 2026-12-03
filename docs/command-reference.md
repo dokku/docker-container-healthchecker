@@ -10,6 +10,26 @@ docker healthcheck <command> [arguments] [flags]
 docker-container-healthchecker <command> [arguments] [flags]
 ```
 
+Run `docker healthcheck --help` for the list of commands, and `docker healthcheck <command> --help` or `docker healthcheck help <command>` for the help of a single command. The built-in `examples` command prints the examples of every command, and `completion` prints the shell completion script.
+
+## Global flags
+
+Every command accepts these flags, before or after the command name.
+
+| Flag | Description |
+|------|-------------|
+| `-q`, `--quiet` | Only print essential output. Progress messages and headers are hidden; warnings and errors are still printed. |
+| `--no-color` | Disable colored output. Setting `NO_COLOR` or `DOCKER_CONTAINER_HEALTHCHECKER_NO_COLOR` does the same. |
+| `-d`, `--debug` | Print debugging output. Setting `DEBUG` or `DOCKER_CONTAINER_HEALTHCHECKER_DEBUG` does the same. |
+| `--no-input` | Never prompt for input. |
+| `--no-pager` | Do not page long output. |
+
+Output is only colored when written to a terminal. Set `FORCE_COLOR` to color it anyway.
+
+## Exit codes
+
+Unless a command documents its own exit codes, `0` means success and `1` means the command failed. Invalid flags or arguments exit with `2`, an unknown command exits with `127`, and running without a command prints a short help and exits with `2`.
+
 ## check
 
 Runs healthchecks against a running container. Reads healthcheck definitions from `app.json`, finds checks matching the specified process type and healthcheck type, and executes them in parallel. The exit code equals the number of failed checks (0 means all passed).
@@ -155,6 +175,7 @@ This is useful in scripts to conditionally run healthchecks only when they are d
 |------|---------|
 | `0` | Healthchecks exist for the process type. |
 | `1` | No healthchecks found, or the file could not be read. |
+| `2` | Invalid flags or arguments. |
 
 ### Examples
 

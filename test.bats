@@ -541,6 +541,187 @@ teardown() {
   assert_success
 }
 
+@test "[cli] version" {
+  run "$BIN_NAME" version
+  echo "output: $output"
+  echo "status: $status"
+  assert_success
+  [[ -n "$output" ]] || flunk "expected non-empty version output"
+}
+
+@test "[cli] --version" {
+  run "$BIN_NAME" --version
+  echo "output: $output"
+  echo "status: $status"
+  assert_success
+  [[ -n "$output" ]] || flunk "expected non-empty version output"
+}
+
+@test "[cli] --help" {
+  run "$BIN_NAME" --help
+  echo "output: $output"
+  echo "status: $status"
+  assert_success
+  for cmd in add check convert exists version; do
+    [[ "$output" == *"  $cmd "* ]] || flunk "expected --help to list $cmd"
+  done
+}
+
+@test "[cli] help check" {
+  run "$BIN_NAME" help check
+  echo "output: $output"
+  echo "status: $status"
+  assert_success
+  [[ "$output" == *"<container-id>"* ]] || flunk "expected help for check"
+}
+
+@test "[cli] add --help" {
+  run "$BIN_NAME" add --help
+  echo "output: $output"
+  echo "status: $status"
+  assert_success
+  for flag in --app-json --if-empty --in-place --listening-check --name --port --pretty --type --uptime --warn-only --quiet --no-color; do
+    [[ "$output" == *"$flag "* ]] || flunk "expected add --help to list $flag"
+  done
+}
+
+@test "[cli] check --help" {
+  run "$BIN_NAME" check --help
+  echo "output: $output"
+  echo "status: $status"
+  assert_success
+  for flag in --app-json --header --ip-address --network --port --process-type --type --quiet --no-color; do
+    [[ "$output" == *"$flag "* ]] || flunk "expected check --help to list $flag"
+  done
+}
+
+@test "[cli] convert --help" {
+  run "$BIN_NAME" convert --help
+  echo "output: $output"
+  echo "status: $status"
+  assert_success
+  for flag in --app-json --in-place --pretty --quiet --no-color; do
+    [[ "$output" == *"$flag "* ]] || flunk "expected convert --help to list $flag"
+  done
+}
+
+@test "[cli] exists --help" {
+  run "$BIN_NAME" exists --help
+  echo "output: $output"
+  echo "status: $status"
+  assert_success
+  for flag in --app-json --quiet --no-color; do
+    [[ "$output" == *"$flag "* ]] || flunk "expected exists --help to list $flag"
+  done
+}
+
+@test "[cli] add accepts existing flags" {
+  run "$BIN_NAME" add web --pretty --if-empty --listening-check --warn-only --name custom --type startup --port 5000 --uptime 2 --quiet --no-color --in-place --app-json tests/nonexistent/app.json
+  echo "output: $output"
+  echo "status: $status"
+  assert_exit_status 1
+  [[ "$output" == *"tests/nonexistent/app.json"* ]] || flunk "expected a missing file error"
+}
+
+@test "[cli] check accepts existing flags" {
+  run "$BIN_NAME" check dch-test-1 --port 5000 --header 'Host: example.com' --type startup --ip-address 127.0.0.1 --network bridge --process-type web --quiet --no-color --app-json tests/nonexistent.json
+  echo "output: $output"
+  echo "status: $status"
+  assert_exit_status 1
+  [[ "$output" == *"tests/nonexistent.json"* ]] || flunk "expected a missing file error"
+}
+
+@test "[cli] convert accepts existing flags" {
+  run "$BIN_NAME" convert tests/nonexistent.CHECKS --in-place --pretty --quiet --no-color --app-json app.json
+  echo "output: $output"
+  echo "status: $status"
+  assert_exit_status 1
+  [[ "$output" == *"tests/nonexistent.CHECKS"* ]] || flunk "expected a missing file error"
+}
+
+@test "[cli] exists accepts existing flags" {
+  run "$BIN_NAME" exists worker --quiet --no-color --app-json tests/fixtures/app.json
+  echo "output: $output"
+  echo "status: $status"
+  assert_exit_status 1
+  assert_output_contains "No healthchecks found in app.json for worker process type"
+}
+
+@test "[cli] unknown flag" {
+  run "$BIN_NAME" exists web --nonexistent-flag
+  echo "output: $output"
+  echo "status: $status"
+  assert_exit_status 2
+  [[ "$output" == *"unknown flag"* ]] || flunk "expected an unknown flag error"
+}
+
+@test "[cli] no arguments" {
+  run "$BIN_NAME"
+  echo "output: $output"
+  echo "status: $status"
+  assert_exit_status 2
+  [[ "$output" == *"USAGE"* ]] || flunk "expected short help"
+}
+
+@test "[cli] unknown command" {
+  run -127 "$BIN_NAME" nonexistent-command
+  echo "output: $output"
+  echo "status: $status"
+  assert_exit_status 127
+  [[ "$output" == *"Unknown command"* ]] || flunk "expected an unknown command error"
+}
+
+@test "[cli] FORCE_COLOR colors output" {
+  FORCE_COLOR=1 run "$BIN_NAME" exists worker --app-json tests/fixtures/app.json
+  echo "output: $output"
+  echo "status: $status"
+  assert_exit_status 1
+  [[ "$output" == *$'\e['* ]] || flunk "expected colored output"
+}
+
+@test "[cli] --no-color disables colors" {
+  FORCE_COLOR=1 run "$BIN_NAME" exists worker --no-color --app-json tests/fixtures/app.json
+  echo "output: $output"
+  echo "status: $status"
+  assert_exit_status 1
+  [[ "$output" != *$'\e['* ]] || flunk "expected no colors with --no-color after the command"
+
+  FORCE_COLOR=1 run "$BIN_NAME" --no-color exists worker --app-json tests/fixtures/app.json
+  echo "output: $output"
+  echo "status: $status"
+  assert_exit_status 1
+  [[ "$output" != *$'\e['* ]] || flunk "expected no colors with --no-color before the command"
+
+  FORCE_COLOR=1 NO_COLOR=1 run "$BIN_NAME" exists worker --app-json tests/fixtures/app.json
+  echo "output: $output"
+  echo "status: $status"
+  assert_exit_status 1
+  [[ "$output" != *$'\e['* ]] || flunk "expected no colors with NO_COLOR"
+}
+
+@test "[cli] check --quiet" {
+  echo '{"healthchecks":{"web":[{"name":"uptime check","type":"startup","uptime":5}]}}' >app.json
+
+  run "$BIN_NAME" check dch-test-1 --quiet
+  echo "output: $output"
+  echo "status: $status"
+  assert_success
+  [[ "$output" != *"Executing"* ]] || flunk "expected no header with --quiet"
+  [[ "$output" != *"Running healthcheck"* ]] || flunk "expected no progress with --quiet"
+  [[ "$output" != *"Healthcheck succeeded"* ]] || flunk "expected no info with --quiet"
+}
+
+@test "[cli] check exits with the failure count" {
+  echo '{"healthchecks":{"web":[{"attempts":1,"command":["python3","-c","import sys; sys.exit(1)"],"name":"first","type":"startup","wait":0},{"attempts":1,"command":["python3","-c","import sys; sys.exit(1)"],"name":"second","type":"startup","wait":0}]}}' >app.json
+
+  run "$BIN_NAME" check dch-test-1
+  echo "output: $output"
+  echo "status: $status"
+  assert_exit_status 2
+  assert_output_contains "Failure in name='first'"
+  assert_output_contains "Failure in name='second'"
+}
+
 flunk() {
   {
     if [[ "$#" -eq 0 ]]; then

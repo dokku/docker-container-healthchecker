@@ -34,31 +34,20 @@ func main() {
 
 // Executes the specified subcommand
 func Run(args []string) int {
-	ctx := context.Background()
-	commandMeta := command.SetupRun(ctx, AppName, Version, args)
-	commandMeta.Ui = command.HumanZerologUiWithFields(commandMeta.Ui, make(map[string]interface{}, 0))
-
-	cliArgs := os.Args[1:]
 	// When invoked by `docker <plugin-name> ...`, Docker CLI prepends the
 	// plugin name as argv[1] and sets DOCKER_CLI_PLUGIN_ORIGINAL_CLI_COMMAND.
 	// Strip the prepended name only in that case so direct invocations keep
 	// their args intact.
 	if os.Getenv("DOCKER_CLI_PLUGIN_ORIGINAL_CLI_COMMAND") != "" &&
-		len(os.Args) > 1 && os.Args[1] == "healthcheck" {
-		cliArgs = os.Args[2:]
+		len(args) > 0 && args[0] == "healthcheck" {
+		args = args[1:]
 	}
 
-	c := cli.NewCLI(AppName, Version)
-	c.Args = cliArgs
-	c.Commands = command.Commands(ctx, commandMeta, Commands)
-	c.HiddenCommands = []string{"docker-cli-plugin-metadata"}
-	exitCode, err := c.Run()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error executing CLI: %s\n", err.Error())
-		return 1
-	}
-
-	return exitCode
+	return command.Main(context.Background(), AppName, Version, args, Commands,
+		command.WithUi(func(u cli.Ui) cli.Ui {
+			return command.HumanZerologUiWithFields(u, make(map[string]interface{}, 0))
+		}),
+	)
 }
 
 // Returns a list of implemented commands
