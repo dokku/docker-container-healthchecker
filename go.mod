@@ -9,7 +9,7 @@ require (
 	github.com/josegonzalez/cli-skeleton v0.27.1
 	github.com/mitchellh/cli v1.1.5
 	github.com/moby/go-archive v0.3.3
-	github.com/moby/moby/api v1.57.0
+	github.com/moby/moby/api v1.57.1
 	github.com/moby/moby/client v0.6.3
 	github.com/posener/complete v1.2.3
 	github.com/spf13/pflag v1.1.0
